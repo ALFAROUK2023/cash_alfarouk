@@ -77,6 +77,7 @@ struct RulesView: View {
     @State private var showingEditor = false
     var body: some View { List {
         Text("الأولوية للتصنيف اليدوي، ثم ذاكرة المتاجر، ثم الكلمات العامة.").font(.caption)
+        Button("تحديث التصنيف التلقائي للسجل") { do { try store.refreshClassification() } catch { self.error = error.localizedDescription } }
         ForEach(store.rules,id:\.stringID) { rule in VStack(alignment:.leading) {
             Button { editing = rule; showingEditor = true } label: { VStack(alignment:.leading) { Text(rule.string("keyword")).font(.headline); Text(rule.string("category")).foregroundStyle(.secondary) } }.buttonStyle(.plain)
             Toggle("مفعّلة",isOn:Binding(get:{ rule["enabled"] as? Bool != false },set:{ enabled in change(rule,enabled:enabled) }))

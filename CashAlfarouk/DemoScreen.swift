@@ -14,5 +14,5 @@ import SwiftUI
         }
         _demo = StateObject(wrappedValue:store)
     }
-    var body: some View { HomeView().environmentObject(demo).safeAreaInset(edge:.top) { Text("مساحة تجريبية · بيانات وهمية مستقلة عن سجلك").font(.caption.bold()).frame(maxWidth:.infinity).padding(10).background(.orange.opacity(0.2)) } }
+    var body: some View { RoyalRootView().environmentObject(demo).safeAreaInset(edge:.top) { Text("مساحة تجريبية · بيانات وهمية مستقلة عن سجلك").font(.caption.bold()).frame(maxWidth:.infinity).padding(10).background(.orange.opacity(0.2)) } }
 }

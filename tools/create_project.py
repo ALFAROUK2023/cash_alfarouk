@@ -21,7 +21,8 @@ info = {
     'UILaunchScreen':{}, 'UISupportedInterfaceOrientations':['UIInterfaceOrientationPortrait','UIInterfaceOrientationLandscapeLeft','UIInterfaceOrientationLandscapeRight'],
     'UIApplicationSupportsIndirectInputEvents':True,
     'LSSupportsOpeningDocumentsInPlace':True,
-    'CFBundleDocumentTypes':[{'CFBundleTypeName':'نسخة alfarouk_cash وكشف جيب','CFBundleTypeRole':'Viewer','LSHandlerRank':'Alternate','LSItemContentTypes':['public.json','com.microsoft.excel.xls','org.openxmlformats.spreadsheetml.sheet']}],
+    'UIAppFonts':['Arabic-Regular.ttf','Arabic-SemiBold.ttf'],
+    'CFBundleDocumentTypes':[{'CFBundleTypeName':'نسخة alfarouk_cash وكشف جيب','CFBundleTypeRole':'Viewer','LSHandlerRank':'Alternate','LSItemContentTypes':['public.json','public.pdf','com.microsoft.excel.xls','org.openxmlformats.spreadsheetml.sheet']}],
 }
 (ROOT/'CashAlfarouk/Info.plist').write_bytes(plistlib.dumps(info,sort_keys=False))
 source_refs, build_refs = [], []
@@ -31,7 +32,11 @@ for path in sorted((ROOT/'CashAlfarouk').glob('*.swift')):
 assets = add('assets',{'isa':'PBXFileReference','lastKnownFileType':'folder.assetcatalog','path':'Assets.xcassets','sourceTree':'<group>'})
 asset_build = add('asset-build',{'isa':'PBXBuildFile','fileRef':assets})
 info_ref = add('info',{'isa':'PBXFileReference','lastKnownFileType':'text.plist.xml','path':'Info.plist','sourceTree':'<group>'})
-app_group = add('app-group',{'isa':'PBXGroup','children':source_refs+[assets,info_ref],'path':'CashAlfarouk','sourceTree':'<group>'})
+font_refs, font_builds = [], []
+for font in sorted((ROOT/'CashAlfarouk').glob('*.ttf')):
+    ref = add(font.name, {'isa':'PBXFileReference','lastKnownFileType':'file','path':font.name,'sourceTree':'<group>'})
+    font_refs.append(ref); font_builds.append(add('font-build:'+font.name,{'isa':'PBXBuildFile','fileRef':ref}))
+app_group = add('app-group',{'isa':'PBXGroup','children':source_refs+font_refs+[assets,info_ref],'path':'CashAlfarouk','sourceTree':'<group>'})
 product = add('product',{'isa':'PBXFileReference','explicitFileType':'wrapper.application','path':'CashAlfarouk.app','sourceTree':'BUILT_PRODUCTS_DIR'})
 test_product = add('test-product',{'isa':'PBXFileReference','explicitFileType':'wrapper.cfbundle','path':'CashAlfaroukTests.xctest','sourceTree':'BUILT_PRODUCTS_DIR'})
 test_ref = add('test-ref',{'isa':'PBXFileReference','lastKnownFileType':'sourcecode.swift','path':'CoreTests.swift','sourceTree':'<group>'})
@@ -39,7 +44,7 @@ test_group = add('test-group',{'isa':'PBXGroup','children':[test_ref],'path':'Ca
 products = add('products',{'isa':'PBXGroup','children':[product,test_product],'name':'Products','sourceTree':'<group>'})
 group = add('root-group',{'isa':'PBXGroup','children':[app_group,test_group,products],'sourceTree':'<group>'})
 sources = add('sources',{'isa':'PBXSourcesBuildPhase','buildActionMask':2147483647,'files':build_refs,'runOnlyForDeploymentPostprocessing':0})
-resources = add('resources',{'isa':'PBXResourcesBuildPhase','buildActionMask':2147483647,'files':[asset_build],'runOnlyForDeploymentPostprocessing':0})
+resources = add('resources',{'isa':'PBXResourcesBuildPhase','buildActionMask':2147483647,'files':[asset_build]+font_builds,'runOnlyForDeploymentPostprocessing':0})
 frameworks = add('frameworks',{'isa':'PBXFrameworksBuildPhase','buildActionMask':2147483647,'files':[],'runOnlyForDeploymentPostprocessing':0})
 test_build = add('test-build',{'isa':'PBXBuildFile','fileRef':test_ref})
 test_sources = add('test-sources',{'isa':'PBXSourcesBuildPhase','buildActionMask':2147483647,'files':[test_build],'runOnlyForDeploymentPostprocessing':0})
@@ -54,7 +59,7 @@ def configs(prefix, settings):
     return add(prefix+'configs',{'isa':'XCConfigurationList','buildConfigurations':ids,'defaultConfigurationIsVisible':0,'defaultConfigurationName':'Release'})
 common = {'SDKROOT':'iphoneos','IPHONEOS_DEPLOYMENT_TARGET':'17.0','SWIFT_VERSION':'5.0','CLANG_ENABLE_MODULES':'YES','CLANG_ENABLE_OBJC_ARC':'YES','ENABLE_TESTABILITY':'YES'}
 project_configs = configs('project-',common)
-app_configs = configs('app-',{'PRODUCT_BUNDLE_IDENTIFIER':'com.alfarouk.cash.ios','PRODUCT_NAME':'$(TARGET_NAME)','INFOPLIST_FILE':'CashAlfarouk/Info.plist','TARGETED_DEVICE_FAMILY':'1,2','MARKETING_VERSION':'0.1.0','CURRENT_PROJECT_VERSION':'1','CODE_SIGN_STYLE':'Automatic','ASSETCATALOG_COMPILER_APPICON_NAME':'AppIcon','OTHER_LDFLAGS':'$(inherited) -lz','SWIFT_EMIT_LOC_STRINGS':'YES','ENABLE_USER_SCRIPT_SANDBOXING':'YES'})
+app_configs = configs('app-',{'PRODUCT_BUNDLE_IDENTIFIER':'com.alfarouk.cash.ios','PRODUCT_NAME':'$(TARGET_NAME)','INFOPLIST_FILE':'CashAlfarouk/Info.plist','TARGETED_DEVICE_FAMILY':'1,2','MARKETING_VERSION':'0.2.0','CURRENT_PROJECT_VERSION':'2','CODE_SIGN_STYLE':'Automatic','ASSETCATALOG_COMPILER_APPICON_NAME':'AppIcon','OTHER_LDFLAGS':'$(inherited) -lz','SWIFT_EMIT_LOC_STRINGS':'YES','ENABLE_USER_SCRIPT_SANDBOXING':'YES'})
 test_configs = configs('test-',{'PRODUCT_BUNDLE_IDENTIFIER':'com.alfarouk.cash.ios.tests','PRODUCT_NAME':'$(TARGET_NAME)','GENERATE_INFOPLIST_FILE':'YES','TEST_HOST':'$(BUILT_PRODUCTS_DIR)/CashAlfarouk.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/CashAlfarouk','BUNDLE_LOADER':'$(TEST_HOST)','CODE_SIGN_STYLE':'Automatic','TARGETED_DEVICE_FAMILY':'1,2'})
 target = add('target',{'isa':'PBXNativeTarget','buildConfigurationList':app_configs,'buildPhases':[sources,frameworks,resources],'buildRules':[],'dependencies':[],'name':'CashAlfarouk','productName':'CashAlfarouk','productReference':product,'productType':'com.apple.product-type.application'})
 proxy = add('proxy',{'isa':'PBXContainerItemProxy','containerPortal':uid('project'),'proxyType':1,'remoteGlobalIDString':target,'remoteInfo':'CashAlfarouk'})
@@ -73,9 +78,9 @@ catalog = ROOT/'CashAlfarouk/Assets.xcassets'; icon = catalog/'AppIcon.appiconse
 (icon/'Contents.json').write_text(json.dumps({'images':[{'filename':'AppIcon.png','idiom':'universal','platform':'ios','size':'1024x1024'}],'info':{'author':'xcode','version':1}}))
 try:
     from PIL import Image, ImageDraw
-    image = Image.new('RGB',(1024,1024),'#172E29'); draw = ImageDraw.Draw(image)
+    image = Image.new('RGB',(1024,1024),'#0E1C18'); draw = ImageDraw.Draw(image)
     points = [(29,79),(29,29),(79,29),(79,43),(45,43),(45,51),(70,51),(70,65),(45,65),(45,79)]
-    draw.polygon([(round(x*1024/108),round(y*1024/108)) for x,y in points],fill='#D5EC8B'); image.save(icon/'AppIcon.png')
+    draw.polygon([(round(x*1024/108),round(y*1024/108)) for x,y in points],fill='#D9BD7E'); image.save(icon/'AppIcon.png')
 except ImportError:
     if not (icon/'AppIcon.png').exists(): raise
 print(f'Generated Xcode project: {len(source_refs)} Swift files, app + XCTest targets')

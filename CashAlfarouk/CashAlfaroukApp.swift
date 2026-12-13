@@ -37,13 +37,7 @@ struct RootView: View {
             if let failure = store.failure {
                 VStack(spacing:20) { Image(systemName:"exclamationmark.shield").font(.largeTitle); Text("تعذر فتح السجل").font(.title2.bold()); Text(failure).multilineTextAlignment(.center) }.padding(30)
             } else if store.unlocked {
-                TabView(selection:$tab) {
-                    NavigationStack { HomeView() }.tabItem { Label("الرئيسية",systemImage:"square.grid.2x2") }.tag(0)
-                    NavigationStack { MovementsView() }.tabItem { Label("الحركة",systemImage:"arrow.down.arrow.up") }.tag(1)
-                    NavigationStack { AccountsView() }.tabItem { Label("حساباتي",systemImage:"wallet.pass") }.tag(2)
-                    NavigationStack { AnalysisView() }.tabItem { Label("التحليل",systemImage:"chart.bar.xaxis") }.tag(3)
-                    NavigationStack { SettingsView() }.tabItem { Label("الإعدادات",systemImage:"slider.horizontal.3") }.tag(4)
-                }
+                RoyalRootView()
             } else {
                 VStack(spacing:24) { Image(systemName:"lock.shield").font(.system(size:64)).foregroundStyle(Palette.green); Text("alfarouk_cash").font(.largeTitle.bold()); Text("سجلك المالي، تحت حمايتك").foregroundStyle(.secondary); Button("فتح السجل") { Task { await store.unlock() } }.buttonStyle(.borderedProminent) }
             }
@@ -115,9 +109,9 @@ struct MovementRow: View {
     @EnvironmentObject var store: CashStore
     let row: Movement
     var body: some View { HStack(spacing:12) {
-        Image(systemName:row.incoming ? "arrow.down.left":"arrow.up.right").font(.headline).foregroundStyle(row.incoming ? Palette.green:Color.orange).frame(width:42,height:42).background(.primary.opacity(0.05),in:RoundedRectangle(cornerRadius:14))
-        VStack(alignment:.leading,spacing:5) { Text(row.merchant.isEmpty ? row.label:row.merchant).font(.subheadline.weight(.semibold)).lineLimit(2); Text(row.label + " · " + row.category + (row.nutrition ? " · تغذية":"")).font(.caption).foregroundStyle(.secondary); Text(CashDate.label(row.date)).font(.caption2).foregroundStyle(.secondary) }
-        Spacer(minLength:4); MoneyText(value:row.amount).font(.subheadline.bold()).minimumScaleFactor(0.65)
+        Image(systemName:Royal.icon(row)).font(.headline).foregroundStyle(row.incoming ? Royal.green:Royal.gold).frame(width:42,height:42).background(Royal.soft,in:RoundedRectangle(cornerRadius:14))
+        VStack(alignment:.leading,spacing:5) { Text(row.label + " · " + row.category).font(Royal.font(13,bold:true)).lineLimit(1); Text(store.hideBalance ? "تفاصيل العملية مخفية":row.merchant).font(Royal.font(10)).foregroundStyle(Royal.muted).lineLimit(1); Text(CashDate.label(row.date)).font(Royal.font(9)).foregroundStyle(Royal.muted) }
+        Spacer(minLength:4); Text(store.hideBalance ? "••••":(row.incoming ? "+ ":row.kind == "internal" ? "↔ ":"− ")+Money.display(row.amount,row.currency)).font(.system(size:15,weight:.semibold,design:.rounded)).monospacedDigit().foregroundStyle(row.incoming ? Royal.green:Royal.ink).minimumScaleFactor(0.6).lineLimit(1)
     }.padding(.vertical,6) }
 }
 struct MovementsView: View {
@@ -166,17 +160,19 @@ struct MovementEditor: View {
     @State private var account = "wallet"
     @State private var nutrition = false
     @State private var error: String?
+    @State private var purchase = false
     var body: some View { Form {
         Section("حقائق العملية · للقراءة") { LabeledContent("المبلغ",value:Money.display(row.amount,row.currency)); LabeledContent("نوع جيب",value:row.label); LabeledContent("التاريخ",value:CashDate.label(row.date)); Text(row.raw.string("description")); if !row.raw.string("statementRef").isEmpty { LabeledContent("مرجع الكشف",value:row.raw.string("statementRef")) } }
         Section("تنظيم العملية") {
             Picker("التصنيف",selection:$category) { ForEach(Categories.all,id:\.self) { Text($0) } }
             Picker(row.from.isEmpty ? "حساب الاستلام":"من حساب",selection:$account) { ForEach(store.accounts,id:\.stringID) { Text($0.string("name")).tag($0.string("id")) } }
-            if ["expense","transfer"].contains(row.kind) { Toggle("هل تغذية؟",isOn:$nutrition); Text("تبقى ضمن تصنيفها وتدخل تحليل التغذية دون مضاعفة المصروف.").font(.caption) }
+            if row.kind == "transfer" { Toggle("هذه الحوالة مقابل شراء أو مصروف",isOn:$purchase).onChange(of:purchase) { _,value in if !value { nutrition = false } } }
+            if row.kind == "expense" || row.kind == "transfer" && purchase { Toggle("هل تغذية؟",isOn:$nutrition); Text("تبقى ضمن تصنيفها وتدخل تحليل التغذية دون مضاعفة المصروف.").font(.caption) }
             Text(row.raw.string("merchantKey").isEmpty ? "سيُحفظ التصنيف لهذه العملية. تحتاج ذاكرة المتجر هوية واضحة من المصدر.":"سيتذكر التطبيق تصنيف المتجر لعملياته القادمة.").font(.caption).foregroundStyle(.secondary)
         }
         if let error { Text(error).foregroundStyle(.red) }
-        Button("حفظ التنظيم") { do { try store.organize([row.id],category:category,account:account,nutrition:nutrition); dismiss() } catch { self.error = error.localizedDescription } }
-    }.navigationTitle("تفاصيل الحركة").onAppear { category = row.category; account = row.from.isEmpty ? row.to:row.from; nutrition = row.nutrition } }
+        Button("حفظ التنظيم") { do { try store.organize([row.id],category:category,account:account,nutrition:nutrition,transferExpense:row.kind == "transfer" ? purchase:nil); dismiss() } catch { self.error = error.localizedDescription } }
+    }.navigationTitle("تفاصيل الحركة").toolbar(.visible,for:.navigationBar).onAppear { category = row.category; account = row.from.isEmpty ? row.to:row.from; nutrition = row.nutrition; purchase = row.raw.flag("transferExpense") }.onChange(of:category) { _,value in if row.kind == "transfer" && !["أخرى","المحفظة إلى الكاش"].contains(value) { purchase = true } } }
 }
 extension Dictionary where Key == String, Value == Any { var stringID: String { string("id") } }
 struct BulkEditor: View {

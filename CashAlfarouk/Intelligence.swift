@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 enum WalletTextParser {
     static func normalize(_ value: String) -> String {
@@ -80,7 +81,8 @@ enum WalletTextParser {
 
         let category = kind == "expense" ? Classification.category(full) : (kind == "cash" ? "المحفظة إلى الكاش" : "أخرى")
         let merchant = Classification.merchant(full)
-        let fingerprint = ref.isEmpty ? "jaib-txt:\(currency):\(Money.raw(amount)):\(Int64(now.timeIntervalSince1970 / 60))" : "jaib-txt:\(currency):\(ref)"
+        let digest = SHA256.hash(data: Data(norm.utf8)).map { String(format: "%02x", $0) }.joined()
+        let fingerprint = ref.isEmpty ? "jaib-txt:\(currency):\(digest)" : "jaib-txt:\(currency):\(ref)"
 
         var row: Object = [
             "id": UUID().uuidString,
@@ -98,7 +100,7 @@ enum WalletTextParser {
             "fingerprint": fingerprint
         ]
         if !balance.isEmpty { row["balance"] = balance }
-        if !ref.isEmpty { row["statementRef"] = ref }
+        if !ref.isEmpty { row["sourceOperationRef"] = ref }
         if let merchant {
             row["merchant"] = merchant.name
             row["merchantKey"] = merchant.key

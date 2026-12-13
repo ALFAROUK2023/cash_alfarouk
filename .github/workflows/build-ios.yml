@@ -2,7 +2,7 @@ name: Build iOS App
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, codex/ios-parity-pdf ]
   workflow_dispatch:
 
 jobs:
@@ -17,6 +17,22 @@ jobs:
 
       - name: Run unit tests on iOS Simulator
         run: bash tools/verify_macos.sh
+
+      - name: Export test previews
+        if: always()
+        run: |
+          mkdir -p build/previews
+          xcrun xcresulttool export attachments --path TestResults.xcresult --output-path build/previews || true
+
+      - name: Upload test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-test-evidence
+          path: |
+            TestResults.xcresult
+            build/previews
+          retention-days: 7
 
       - name: Build unsigned Release app for iOS
         run: |
@@ -42,6 +58,6 @@ jobs:
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: CashAlfarouk-unsigned-ipa
+          name: CashAlfarouk-parity-pdf-ipa
           path: build/CashAlfarouk.ipa
           retention-days: 14

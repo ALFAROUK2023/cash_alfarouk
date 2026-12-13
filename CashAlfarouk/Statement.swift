@@ -12,7 +12,9 @@ enum Statement {
     static func read(_ data: Data) throws -> StatementPreview {
         guard data.count <= 10_000_000 else { throw CashError.invalid("الحد الأقصى للكشف 10 ميغابايت") }
         let matrix: [[String]]
-        if data.starts(with:[0x50,0x4b]) {
+        if data.starts(with: Array("%PDF".utf8)) {
+            matrix = try PDFStatement.matrix(data)
+        } else if data.starts(with:[0x50,0x4b]) {
             let files = try ZIPArchive.read(data)
             let sheets = files.keys.filter { $0.hasPrefix("xl/worksheets/sheet") && $0.hasSuffix(".xml") }
             guard sheets.count == 1, let sheet = sheets.first, let bytes = files[sheet] else { throw CashError.invalid("الكشف يجب أن يحتوي ورقة واحدة") }
@@ -79,7 +81,7 @@ enum Reconcile {
             if initial.contains(where:{ $0.raw.string("statementRef") == row.string("statementRef") && $0.currency == tx.currency }) { continue }
             let candidates = initial.filter { old in
                 let difference = abs(old.date.timeIntervalSince(tx.date))
-                return old.raw.string("statementRef").isEmpty && (signature(old,tx) && difference <= 3*86400 || sameDirection(old,tx) && difference < 120)
+                return old.raw.string("statementRef").isEmpty && (signature(old,tx) && (difference <= 3*86400 || old.raw.string("source") == "text_import") || sameDirection(old,tx) && difference < 120)
             }.map(\.id)
             candidateMap[tx.id] = candidates
             for id in candidates { usage[id,default:0] += 1 }
@@ -97,7 +99,7 @@ enum Reconcile {
             let tx = Movement(raw:row)
             let candidateIDs = candidateMap[tx.id] ?? []
             let candidates = rows.indices.filter { candidateIDs.contains(rows[$0].string("id")) }
-            let close = candidates.count == 1 && signature(Movement(raw:rows[candidates[0]]),tx) && abs(Movement(raw:rows[candidates[0]]).date.timeIntervalSince(tx.date)) < 120 && usage[rows[candidates[0]].string("id")] == 1
+            let close = candidates.count == 1 && signature(Movement(raw:rows[candidates[0]]),tx) && (abs(Movement(raw:rows[candidates[0]]).date.timeIntervalSince(tx.date)) < 120 || rows[candidates[0]].string("source") == "text_import") && usage[rows[candidates[0]].string("id")] == 1
             if !candidates.isEmpty && !close {
                 if !pending.contains(where:{ $0.string("statementRef") == row.string("statementRef") && $0.string("currency","YER") == row.string("currency") }) { row["pendingReason"] = "تحتاج تأكيد مطابقة المبلغ والرصيد والوقت"; row["iosCandidates"] = candidateIDs; pending.append(row) }
                 deferred += 1; continue

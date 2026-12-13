@@ -182,6 +182,7 @@ struct RecurringView: View {
             Text(months >= 3 && gap >= 24 && gap <= 38 ? "قريب من الشهري":gap >= 5 && gap <= 9 ? "قريب من الأسبوعي":"تكرار غير منتظم").font(.caption)
             let decision = store.document.object("royalFeatures").object("recurring").string(item.0)
             Text(decision == "confirmed" ? "مؤكد":decision == "ignored" ? "متجاهل":"اقتراح")
+            NavigationLink("فتح العمليات") { RoyalDetailList(title:"مدفوعات متكررة",rows:item.1) }
             HStack { Button("تأكيد") { decide(item.0,"confirmed") }; Button("تجاهل") { decide(item.0,"ignored") }; if !decision.isEmpty { Button("إلغاء القرار") { decide(item.0,"") } } }.buttonStyle(.bordered)
         }.padding(.vertical,8) }
         if groups.isEmpty { Text("لا توجد أنماط كافية بعد") }

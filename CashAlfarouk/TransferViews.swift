@@ -27,10 +27,10 @@ struct TransferView: View {
     @State private var working = false
     var body: some View { Form {
         Section("استيراد السجل") {
-            Button("استيراد كشف جيب · XLS / XLSX") { backupMode = false; picking = true }
+            Button("استيراد كشف جيب · PDF / Excel") { backupMode = false; picking = true }
             Button("استرجاع نسخة alfarouk_cash · JSON") { backupMode = true; picking = true }
             NavigationLink("لصق وتحليل رسالة أو إشعار جيب") { PasteJaibMessageView() }
-            Text("اختيار الملف لا يغير السجل. تُفحص البيانات وتظهر معاينة قبل التأكيد. PDF غير مدعوم، مثل النسخة الحالية على أندرويد.").font(.caption).foregroundStyle(.secondary)
+            Text("يدعم كشف جيب PDF النصي الأصلي وملفات XLS وXLSX. تُقرأ الخلايا والرصيد قبل المعاينة، ولا تُحفظ أي عملية حتى تؤكد. ملفات الصور تحتاج كشفًا نصيًا بدل تخمين المبالغ.").font(.caption).foregroundStyle(.secondary)
         }
         if lockedEnvelope != nil { Section("نسخة محمية") { SecureField("كلمة مرور النسخة",text:$password); Button("فتح المعاينة") { openEncrypted() } } }
         if let preview { Section("معاينة النسخة") {
@@ -43,7 +43,8 @@ struct TransferView: View {
         } }
         if let statement, let reconciliation { Section("معاينة كشف جيب") {
             LabeledContent("حساب جيب",value:statement.account)
-            LabeledContent("جديدة",value:String(reconciliation.added)); LabeledContent("مطابقة",value:String(reconciliation.matched)); LabeledContent("مؤجلة",value:String(reconciliation.deferred))
+            LabeledContent("جديدة",value:String(reconciliation.added)); LabeledContent("موجودة مسبقًا / مطابقة",value:String(reconciliation.matched)); LabeledContent("تحتاج مراجعة",value:String(reconciliation.deferred))
+            LabeledContent("مستبعدة",value:String(statement.excluded.values.reduce(0,+)))
             if let first = statement.first, let last = statement.last { Text(CashDate.label(first)+" — "+CashDate.label(last)).font(.caption) }
             ForEach(statement.excluded.keys.sorted(),id:\.self) { reason in Text("مستبعدة: \(statement.excluded[reason]!) · \(reason)").font(.caption).foregroundStyle(.orange) }
             Button("تأكيد استيراد الكشف") { do { guard baseRevision == store.revision else { throw CashError.invalid("تغير السجل؛ أعد معاينة الكشف") }; try store.commit(reconciliation.document); clearPreview(); notice = "تم استيراد الكشف"; Task { await store.checkBudgets() } } catch { self.error = error.localizedDescription } }
@@ -103,17 +104,18 @@ enum ExportFile {
 struct ReportView: View {
     @EnvironmentObject var store: CashStore
     @State private var month = CashDate.month(Date())
-    @State private var format = "HTML"
+    @State private var format = "PDF"
     @State private var error: String?
     @State private var share: ShareItem?
     var body: some View { Form {
         CurrencyPicker(); TextField("yyyy-MM",text:$month).environment(\.layoutDirection,.leftToRight)
-        Picker("الصيغة",selection:$format) { Text("HTML · للعرض والطباعة").tag("HTML"); Text("Excel · XLSX").tag("Excel"); Text("CSV").tag("CSV") }
+        Picker("الصيغة",selection:$format) { Text("PDF · عربي وجاهز للطباعة").tag("PDF"); Text("HTML · للعرض والطباعة").tag("HTML"); Text("Excel · XLSX").tag("Excel"); Text("CSV").tag("CSV") }
         Text("يحتوي التقرير أسماء الجهات والمبالغ والفئات والتغذية بالعملة المختارة فقط.").font(.caption)
         Button("تجهيز التقرير") { do {
             guard month.range(of:#"^[0-9]{4}-(0[1-9]|1[0-2])$"#,options:.regularExpression) != nil, month <= CashDate.month(Date()) else { throw CashError.invalid("اختر شهرًا صالحًا حاليًا أو سابقًا") }
             let rows = store.rows.filter { CashDate.month($0.date) == month }, bytes: Data, ext: String
-            if format == "HTML" { bytes = Reports.html(rows,month:month,currency:store.currency); ext = "html" }
+            if format == "PDF" { bytes = PDFReport.create(rows,month:month,currency:store.currency); ext = "pdf" }
+            else if format == "HTML" { bytes = Reports.html(rows,month:month,currency:store.currency); ext = "html" }
             else if format == "Excel" { bytes = try Reports.excel(rows); ext = "xlsx" }
             else { bytes = Reports.csv(rows); ext = "csv" }
             share = ShareItem(url:try ExportFile.write(bytes,name:"alfarouk-report-\(month)-\(store.currency).\(ext)"))
@@ -148,12 +150,14 @@ struct PasteJaibMessageView: View {
                     LabeledContent("التصنيف", value: tx.category)
                     if !parsed.string("merchant").isEmpty { LabeledContent("الجهة", value: parsed.string("merchant")) }
                     if !parsed.string("balance").isEmpty { LabeledContent("الرصيد", value: parsed.string("balance")) }
-                    if !parsed.string("statementRef").isEmpty { LabeledContent("المرجع", value: parsed.string("statementRef")) }
+                    if !parsed.string("sourceOperationRef").isEmpty { LabeledContent("مرجع الإشعار", value: parsed.string("sourceOperationRef")) }
+                    let status = (try? store.textImportStatus(parsed)) ?? "review"
+                    Text(status == "existing" ? "0 جديدة · 1 موجودة مسبقًا · 0 مستبعدة" : status == "new" ? "1 جديدة · 0 موجودة مسبقًا · 0 مستبعدة" : "0 جديدة · 1 تحتاج مراجعة").font(.headline)
                     Button("تأكيد إضافة العملية للسجل") {
                         do {
-                            try store.importParsedText(parsed)
+                            let added = try store.importParsedText(parsed)
                             self.parsed = nil; rawText = ""; error = nil
-                            notice = "تمت إضافة العملية للسجل بنجاح"
+                            notice = added ? "1 جديدة · 0 موجودة مسبقًا · 0 مستبعدة" : "0 جديدة · 1 موجودة مسبقًا · 0 مستبعدة — لم تتكرر العملية"
                         } catch { self.error = error.localizedDescription }
                     }
                 }

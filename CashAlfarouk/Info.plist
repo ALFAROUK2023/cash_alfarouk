@@ -36,6 +36,11 @@
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
+	<key>UIAppFonts</key>
+	<array>
+		<string>Arabic-Regular.ttf</string>
+		<string>Arabic-SemiBold.ttf</string>
+	</array>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>
@@ -48,6 +53,7 @@
 			<key>LSItemContentTypes</key>
 			<array>
 				<string>public.json</string>
+				<string>public.pdf</string>
 				<string>com.microsoft.excel.xls</string>
 				<string>org.openxmlformats.spreadsheetml.sheet</string>
 			</array>

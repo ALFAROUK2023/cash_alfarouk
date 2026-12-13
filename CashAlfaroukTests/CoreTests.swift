@@ -1,7 +1,110 @@
 import XCTest
+import PDFKit
+import SwiftUI
 @testable import CashAlfarouk
 
 final class CoreTests: XCTestCase {
+    @MainActor func testClippedMultipageJaibPDFAndRepeatedImport() throws {
+        let bytes = fixturePDF()
+        let pdf = try XCTUnwrap(PDFDocument(data:bytes))
+        XCTAssertEqual(pdf.pageCount,3)
+        let statement = try Statement.read(bytes)
+        XCTAssertEqual(statement.rows.count,18)
+        XCTAssertEqual(Set(statement.rows.map { $0.string("statementRef") }).count,18)
+        XCTAssertEqual(statement.rows.first?.string("amount"),"10")
+        XCTAssertEqual(statement.rows.last?.string("balance"),"820")
+        let first = try Reconcile.preview(CashStore.empty,statement:statement)
+        XCTAssertEqual(first.added,18)
+        let second = try Reconcile.preview(first.document,statement:statement)
+        XCTAssertEqual(second.added,0); XCTAssertEqual(second.matched,18)
+        XCTAssertEqual(second.document.objects("transactions").count,18)
+    }
+    @MainActor func testTextDuplicatesAndCrossSourceReconciliation() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:folder) }
+        let store = CashStore(directory:folder)
+        let text = "خصم 10 ريال يمني لدى متجر تجريبي رص: 990 رقم العملية: 123456789"
+        let parsed = try WalletTextParser.parse(body:text)
+        XCTAssertTrue(try store.importParsedText(parsed))
+        XCTAssertFalse(try store.importParsedText(WalletTextParser.parse(body:text,now:Date().addingTimeInterval(86400))))
+        XCTAssertEqual(store.allRows.count,1)
+        let statement = try Statement.read(fixturePDF())
+        let reconciled = try Reconcile.preview(store.document,statement:statement)
+        XCTAssertEqual(reconciled.added,17); XCTAssertEqual(reconciled.matched,1)
+        XCTAssertEqual(reconciled.document.objects("transactions").count,18)
+        try store.commit(reconciled.document)
+        XCTAssertFalse(try store.importParsedText(parsed))
+    }
+    @MainActor func testOrganizationUndoPreservesNewRowsAndKeepFields() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:folder) }
+        let store = CashStore(directory:folder)
+        var initial = row(id:"first"); initial["category"] = "بقالة"; initial["nutrition"] = true
+        var doc = CashStore.empty; doc["transactions"] = [initial]; try store.commit(doc)
+        try store.organize(["first"],category:"بترول",account:nil,nutrition:nil)
+        XCTAssertTrue(store.allRows[0].nutrition)
+        var next = store.document; next["transactions"] = next.objects("transactions") + [row(id:"arrived-later")]; try store.commit(next)
+        try store.undoOrganization()
+        XCTAssertEqual(store.allRows.count,2)
+        XCTAssertEqual(store.allRows.first { $0.id == "first" }?.category,"بقالة")
+        XCTAssertTrue(store.allRows.first { $0.id == "first" }!.nutrition)
+    }
+    @MainActor func testPDFReportHasReadableTextAndPagination() throws {
+        let rows = (0..<25).map { Movement(raw:row(id:"r-\($0)")) }
+        let report = PDFReport.create(rows,month:"2026-12",currency:"YER")
+        let pdf = try XCTUnwrap(PDFDocument(data:report))
+        XCTAssertEqual(pdf.pageCount,3)
+        XCTAssertTrue(pdf.page(at:0)?.string?.contains("2026-12") == true)
+        XCTAssertGreaterThan(pdf.page(at:2)?.numberOfCharacters ?? 0,20)
+        let attachment = XCTAttachment(data:report,uniformTypeIdentifier:"com.adobe.pdf")
+        attachment.name = "Arabic-monthly-report"; attachment.lifetime = .keepAlways; add(attachment)
+    }
+    @MainActor func testRoyalScreenPreviews() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:folder) }
+        let store = CashStore(directory:folder)
+        var doc = CashStore.empty; doc["demo"] = true
+        doc["transactions"] = (0..<12).map { index -> Object in
+            var raw = row(amount:String(100+index*10),id:"preview-\(index)"); raw["category"] = Categories.all[index % Categories.all.count]; raw["time"] = Int64(Date().addingTimeInterval(Double(-index)*3600).timeIntervalSince1970*1000); raw["merchant"] = "جهة تجريبية"; raw["nutrition"] = index % 3 == 0; raw["balance"] = String(10000-index*100); return raw
+        }; doc["budgets"] = ["YER":"5000","SAR":"0","USD":"0"]; try store.commit(doc)
+        for style in [UIUserInterfaceStyle.dark,.light] {
+            for tab in 0..<5 {
+                let host = UIHostingController(rootView:RoyalRootView(initialTab:tab).environmentObject(store).environment(\.layoutDirection,.rightToLeft).environment(\.locale,Locale(identifier:"ar")))
+                let window = UIWindow(frame:CGRect(x:0,y:0,width:390,height:844)); window.overrideUserInterfaceStyle = style; window.rootViewController = host; window.makeKeyAndVisible()
+                host.view.frame = window.bounds; host.view.setNeedsLayout(); host.view.layoutIfNeeded()
+                RunLoop.main.run(until:Date().addingTimeInterval(0.3))
+                let renderer = UIGraphicsImageRenderer(size:window.bounds.size)
+                let image = renderer.image { _ in window.drawHierarchy(in:window.bounds,afterScreenUpdates:true) }
+                let attachment = XCTAttachment(image:image); attachment.name = "royal-\(style == .dark ? "dark":"light")-\(tab)"; attachment.lifetime = .keepAlways; add(attachment)
+                window.isHidden = true
+            }
+        }
+    }
+    /// Deliberately draws all 18 rows on every page, clipped to six visible rows.
+    /// This reproduces Quartz's repeated hidden text without using private bank data.
+    @MainActor private func fixturePDF() -> Data {
+        UIGraphicsPDFRenderer(bounds:CGRect(x:0,y:0,width:595,height:842)).pdfData { context in
+            let xs: [CGFloat] = [30,140,230,300,450,500,550,590]
+            for page in 0..<3 {
+                context.beginPage()
+                PDFReport.draw("رقم الحساب: 771234567",CGRect(x:30,y:25,width:550,height:30),size:13)
+                let cg = context.cgContext
+                cg.saveGState(); cg.clip(to:CGRect(x:29,y:119,width:562,height:422)); cg.translateBy(x:0,y:-CGFloat(page*420))
+                for row in 0..<18 {
+                    let y = CGFloat(120+row*70)
+                    let cells = ["الى متجر تجريبي",String(100000000000+row),"دفع مشتريات",String(format:"%02d-12-2026 (10:00)",row+1)+"\n"+String(990-row*10),"ريال يمني","0","10"]
+                    UIColor.black.setStroke(); cg.setLineWidth(1)
+                    for col in 0..<7 {
+                        let rect = CGRect(x:xs[col],y:y,width:xs[col+1]-xs[col],height:70)
+                        cg.stroke(rect)
+                        PDFReport.draw(cells[col],rect.insetBy(dx:4,dy:16),size:10)
+                    }
+                }
+                cg.restoreGState()
+                PDFReport.draw("صفحة \(page+1) من 3",CGRect(x:30,y:800,width:550,height:20),size:10)
+            }
+        }
+    }
     func row(_ kind: String = "expense", amount: String = "100", currency: String = "YER", id: String = UUID().uuidString) -> Object {
         ["id":id,"kind":kind,"amount":amount,"currency":currency,"time":1_798_761_600_000 as Int64,"description":"ط¨ظ‚ط§ظ„ط© ط§ظ„ط®ظٹط±","fee":"0"]
     }
@@ -98,7 +201,7 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(parsed.string("currency"), "YER")
         XCTAssertEqual(parsed.string("amount"), "2500")
         XCTAssertEqual(parsed.string("balance"), "15000")
-        XCTAssertEqual(parsed.string("statementRef"), "987654")
+        XCTAssertEqual(parsed.string("sourceOperationRef"), "987654")
         XCTAssertEqual(parsed.string("category"), "بقالة")
         XCTAssertThrowsError(try WalletTextParser.parse(body: "كود التأكيد 123456"))
 

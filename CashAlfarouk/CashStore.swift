@@ -7,7 +7,7 @@ import CryptoKit
 @MainActor final class CashStore: ObservableObject {
     @Published private(set) var document: Object = CashStore.empty
     @Published var failure: String?
-    @Published var currency = "YER"
+    @Published var currency = UserDefaults.standard.string(forKey:"view_currency") ?? "YER" { didSet { UserDefaults.standard.set(currency,forKey:"view_currency") } }
     @Published var unlocked = false
     @Published var loading = true
     @AppStorage("appearance") var appearance = "dark"
@@ -20,6 +20,8 @@ import CryptoKit
     private var undo: (before: Object, revision: UUID)?
     private let file: URL
     private var authenticating = false
+    @Published private(set) var organizationUndo: Object?
+    private var organizationUndoURL: URL { file.deletingLastPathComponent().appendingPathComponent("organization-undo.json") }
     private var undoURL: URL { file.deletingLastPathComponent().appendingPathComponent("undo.json") }
     private func digest(_ data: Data) -> String { SHA256.hash(data:data).map { String(format:"%02x",$0) }.joined() }
     nonisolated static var empty: Object { ["app":"alfarouk_cash", "version":6, "transactions":[Object](), "accounts":Ledger.accounts, "rules":[Object](), "budget":"0", "budgets":["YER":"0","SAR":"0","USD":"0"], "categoryBudgets":Object(), "statementJournal":[Object](), "pendingStatements":[Object](), "royalFeatures":Object(), "planning":["debts":[Object](), "goals":[Object]()]] }
@@ -35,6 +37,7 @@ import CryptoKit
         } catch { failure = "لم يُفتح السجل. لن تُستبدل بياناته: \(error.localizedDescription)" }
         loading = false
         unlocked = !biometricLock
+        if let data = try? Data(contentsOf: organizationUndoURL) { organizationUndo = try? JSONSerialization.jsonObject(with: data) as? Object }
     }
     var allRows: [Movement] { document.objects("transactions").map(Movement.init(raw:)).sorted { $0.date > $1.date } }
     var rows: [Movement] { allRows.filter { $0.currency == currency } }
@@ -63,26 +66,75 @@ import CryptoKit
         guard let point = undo, point.revision == revision else { throw CashError.invalid("تغير السجل؛ لا يمكن التراجع") }
         try commit(point.before, checkpoint: false); undo = nil; try? FileManager.default.removeItem(at:undoURL)
     }
-    func organize(_ ids: Set<String>, category: String, account: String?, nutrition: Bool) throws {
-        guard Categories.all.contains(category) else { throw CashError.invalid("اختر تصنيفًا صالحًا") }
+    func organize(_ ids: Set<String>, category: String?, account: String?, nutrition: Bool?, transferExpense: Bool? = nil) throws {
+        guard category == nil || Categories.all.contains(category!) else { throw CashError.invalid("اختر تصنيفًا صالحًا") }
+        guard !ids.isEmpty, ids.isSubset(of: Set(allRows.map(\.id))) else { throw CashError.invalid("تغيرت العمليات المحددة؛ أعد التحديد") }
         var next = document, rows = document.objects("transactions"), rules = self.rules
+        let originalRows = rows.filter { ids.contains($0.string("id")) }, originalRules = rules
         for index in rows.indices where ids.contains(rows[index].string("id")) {
             var row = rows[index]; let tx = Movement(raw: row)
-            row["category"] = category; row["categorySource"] = "manual"; row["reviewed"] = true
-            row["nutrition"] = nutrition && ["expense","transfer"].contains(tx.kind)
-            if tx.kind == "transfer" { row["transferExpense"] = nutrition || !["أخرى","المحفظة إلى الكاش"].contains(category) }
+            if let category { row["category"] = category; row["categorySource"] = "manual"; row["reviewed"] = true }
+            if let nutrition { row["nutrition"] = nutrition && ["expense","transfer"].contains(tx.kind) }
+            if tx.kind == "transfer" {
+                if let transferExpense { row["transferExpense"] = transferExpense }
+                else if let category, !["أخرى","المحفظة إلى الكاش"].contains(category) { row["transferExpense"] = true }
+                if nutrition == true { row["transferExpense"] = true }
+                if !row.flag("transferExpense") { row["nutrition"] = false }
+            }
             if let account { if tx.from.isEmpty { row["toAccount"] = account } else { row["fromAccount"] = account } }
             // Only a verified merchant identity can create a merchant rule. Never learn the whole notification.
             let merchant = row.string("merchant"), key = row.string("merchantKey")
             if !merchant.isEmpty && !key.isEmpty && (tx.kind == "expense" || tx.kind == "transfer" && row.flag("transferExpense")) {
                 let previous = rules.first { $0.string("merchantKey") == key || Categories.normalize($0.string("keyword")) == key }
                 rules.removeAll { $0.string("merchantKey") == key || Categories.normalize($0.string("keyword")) == key }
-                rules.append(["id":previous?.string("id") ?? UUID().uuidString, "keyword":merchant, "category":category, "enabled":true, "matchType":"merchant", "merchantKey":key, "transferExpense":tx.kind == "transfer" && row.flag("transferExpense")])
+                if category != nil { rules.append(["id":previous?.string("id") ?? UUID().uuidString, "keyword":merchant, "category":row.string("category"), "enabled":true, "matchType":"merchant", "merchantKey":key, "transferExpense":tx.kind == "transfer" && row.flag("transferExpense")]) }
+                else if let previous { rules.append(previous) }
             }
             rows[index] = row
         }
         next["transactions"] = rows; next["rules"] = rules
         try commit(next); Task { await checkBudgets() }
+        let point: Object = ["beforeRows":originalRows,"afterRows":rows.filter { ids.contains($0.string("id")) },"beforeRules":originalRules,"afterRules":rules]
+        try JSONSerialization.data(withJSONObject:point,options:[.sortedKeys]).write(to:organizationUndoURL,options:[.atomic,.completeFileProtection])
+        organizationUndo = point
+    }
+    private static let organizationKeys = ["category","categorySource","reviewed","nutrition","transferExpense","fromAccount","toAccount"]
+    private func equal(_ a: Object, _ b: Object) -> Bool {
+        (try? JSONSerialization.data(withJSONObject:a,options:[.sortedKeys])) == (try? JSONSerialization.data(withJSONObject:b,options:[.sortedKeys]))
+    }
+    func undoOrganization() throws {
+        guard let point = organizationUndo else { throw CashError.invalid("لا يوجد تعديل تنظيمي للتراجع") }
+        var rows = document.objects("transactions"), rules = self.rules
+        let before = point.objects("beforeRows"), after = point.objects("afterRows")
+        for changed in after {
+            guard let index = rows.firstIndex(where: { $0.string("id") == changed.string("id") }),
+                  let old = before.first(where: { $0.string("id") == changed.string("id") }) else { throw CashError.invalid("تغير السجل؛ تعذّر التراجع الآمن") }
+            for key in Self.organizationKeys {
+                guard equal(["v":rows[index][key] ?? NSNull()],["v":changed[key] ?? NSNull()]) else { throw CashError.invalid("تغير تنظيم عملية بعد هذه الدفعة؛ لن نستبدل تعديلك") }
+                rows[index][key] = old[key]
+            }
+        }
+        let oldRules = point.objects("beforeRules"), newRules = point.objects("afterRules")
+        let allIDs = Set((oldRules + newRules).map { $0.string("id") })
+        for id in allIDs {
+            let old = oldRules.first { $0.string("id") == id }, changed = newRules.first { $0.string("id") == id }
+            if equal(old ?? [:],changed ?? [:]) { continue }
+            guard equal(rules.first { $0.string("id") == id } ?? [:],changed ?? [:]) else { throw CashError.invalid("تغيرت قاعدة التصنيف؛ أوقف التراجع لحمايتها") }
+            rules.removeAll { $0.string("id") == id }; if let old { rules.append(old) }
+        }
+        var next = document; next["transactions"] = rows; next["rules"] = rules
+        try commit(next); organizationUndo = nil; try? FileManager.default.removeItem(at:organizationUndoURL)
+    }
+    func refreshClassification() throws {
+        var next = document, rows = document.objects("transactions")
+        for i in rows.indices where rows[i].string("categorySource") != "manual" {
+            guard ["expense","transfer"].contains(rows[i].string("kind")) else { continue }
+            if let rule = Classification.rule(rows[i],rules:rules), rows[i].string("kind") != "transfer" || rule.flag("transferExpense") {
+                rows[i]["category"] = rule["category"]; rows[i]["categorySource"] = "rule"
+                if rows[i].string("kind") == "transfer" { rows[i]["transferExpense"] = true }
+            } else if rows[i].string("kind") == "expense" { rows[i]["category"] = Categories.classify(rows[i].string("description")); rows[i]["categorySource"] = "builtin" }
+        }
+        next["transactions"] = rows; try commit(next)
     }
     func setBudgets(monthly: String, limits: [String:String]) throws {
         let cap = try Money.parse(monthly); guard cap >= 0 else { throw CashError.invalid("الميزانية لا تكون سالبة") }
@@ -95,8 +147,24 @@ import CryptoKit
     }
     func updatePlanning(_ planning: Object) throws { var next = document; next["planning"] = planning; try commit(next) }
     func updateRules(_ rules: [Object]) throws { var next = document; next["rules"] = rules; try commit(next) }
-    func importParsedText(_ parsed: Object) throws {
+    func textImportStatus(_ parsed: Object) throws -> String {
+        let tx = Movement(raw: parsed), fp = parsed.string("fingerprint")
+        if let old = allRows.first(where: { !fp.isEmpty && $0.raw.string("fingerprint") == fp }) {
+            guard old.amount == tx.amount, old.kind == tx.kind, old.raw.string("balance") == parsed.string("balance") else { throw CashError.invalid("مرجع الإشعار موجود بمبلغ أو رصيد مختلف؛ يحتاج مراجعة") }
+            return "existing"
+        }
+        if !parsed.string("balance").isEmpty {
+            let candidates = allRows.filter { Reconcile.signature($0, tx) }
+            if candidates.count == 1 { return "existing" }
+            if candidates.count > 1 { return "review" }
+        }
+        return "new"
+    }
+    @discardableResult func importParsedText(_ parsed: Object) throws -> Bool {
         guard !document.flag("demo") else { throw CashError.invalid("ارجع لسجلك الحقيقي لإضافة عملية من نص جيب") }
+        let status = try textImportStatus(parsed)
+        if status == "existing" { return false }
+        guard status == "new" else { throw CashError.invalid("توجد عدة عمليات محتملة؛ راجع المطابقة قبل الإضافة") }
         var row = parsed
         let fp = row.string("fingerprint")
         var rows = document.objects("transactions")
@@ -114,7 +182,7 @@ import CryptoKit
         try Ledger.validate(row, accounts: Set(accounts.map { $0.string("id") }))
         rows.append(row)
         var next = document; next["transactions"] = rows
-        try commit(next); Task { await checkBudgets() }
+        try commit(next); Task { await checkBudgets() }; return true
     }
     func rememberEntity(name: String, key: String, category: String) throws {
         guard Categories.all.contains(category) else { throw CashError.invalid("اختر تصنيفًا صالحًا") }
