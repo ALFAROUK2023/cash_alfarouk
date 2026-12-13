@@ -59,7 +59,11 @@ struct CategoryChart: View {
 struct EntityList: View {
     @EnvironmentObject var store: CashStore
     let rows: [Movement]
-    var groups: [(String,[Movement])] { Dictionary(grouping:rows.filter { $0.expense > 0 },by:{ $0.merchant.isEmpty ? "جهة غير معروفة":$0.merchant }).map { ($0.key,$0.value) }.sorted { store.total($0.1) > store.total($1.1) } }
+    var groups: [(String,[Movement])] {
+        let expenses = rows.filter { $0.expense > 0 }
+        let grouped = Dictionary(grouping: expenses) { $0.merchant.isEmpty ? "جهة غير معروفة" : $0.merchant }
+        return grouped.map { ($0.key, $0.value) }.sorted { store.total($0.1) > store.total($1.1) }
+    }
     var body: some View { CashCard { Text("الجهات").font(.headline); ForEach(groups,id:\.0) { item in NavigationLink { List(item.1) { row in NavigationLink(destination:MovementEditor(row:row)) { MovementRow(row:row) } }.navigationTitle(item.0) } label: { HStack { Text(item.0).lineLimit(2); Spacer(); MoneyText(value:store.total(item.1)) } }.buttonStyle(.plain) } } }
 }
 struct EntitiesView: View {
@@ -157,7 +161,17 @@ struct RecurringView: View {
     let rows: [Movement]
     @State private var error: String?
     var groups: [(String,[Movement])] {
-        Dictionary(grouping:rows.filter { $0.expense > 0 && (!$0.raw.string("merchantKey").isEmpty || $0.category == "إنترنت") },by:{ $0.currency + "|" + ($0.raw.string("merchantKey").isEmpty ? "service:internet":$0.raw.string("merchantKey")) + "|" + $0.category }).filter { Set($0.value.map { CashDate.calendar.startOfDay(for:$0.date) }).count >= 3 }.map { ($0.key,$0.value) }.sorted { ($0.1.first?.date ?? .distantPast) > ($1.1.first?.date ?? .distantPast) }
+        let eligible = rows.filter { $0.expense > 0 && (!$0.raw.string("merchantKey").isEmpty || $0.category == "إنترنت") }
+        let grouped = Dictionary(grouping: eligible) { row -> String in
+            let mk = row.raw.string("merchantKey")
+            let keyPart = mk.isEmpty ? "service:internet" : mk
+            return "\(row.currency)|\(keyPart)|\(row.category)"
+        }
+        let filtered: [(String, [Movement])] = grouped.compactMap { key, items in
+            let dayCount = Set(items.map { CashDate.calendar.startOfDay(for: $0.date) }).count
+            return dayCount >= 3 ? (key, items) : nil
+        }
+        return filtered.sorted { ($0.1.first?.date ?? .distantPast) > ($1.1.first?.date ?? .distantPast) }
     }
     var body: some View { CashCard { Text("الأنماط المتكررة").font(.headline); Text("اقتراحات من الإنفاق في ثلاثة أيام مختلفة على الأقل؛ لا تنشئ استحقاقات مالية.").font(.caption).foregroundStyle(.secondary)
         ForEach(groups,id:\.0) { item in VStack(alignment:.leading,spacing:10) {
