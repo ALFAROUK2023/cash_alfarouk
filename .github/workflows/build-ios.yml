@@ -5,9 +5,12 @@ concurrency:
   cancel-in-progress: true
 
 on:
-  push:
-    branches: [ main, master, codex/ios-parity-pdf ]
   workflow_dispatch:
+    inputs:
+      package_ipa:
+        description: Build and package an IPA after tests
+        type: boolean
+        default: false
 
 jobs:
   build:
@@ -39,6 +42,7 @@ jobs:
           retention-days: 7
 
       - name: Build unsigned Release app for iOS
+        if: ${{ inputs.package_ipa }}
         run: |
           xcodebuild \
             -project CashAlfarouk.xcodeproj \
@@ -53,6 +57,7 @@ jobs:
             build
 
       - name: Package IPA
+        if: ${{ inputs.package_ipa }}
         run: |
           mkdir -p build/Payload
           cp -R DerivedDataBuild/Build/Products/Release-iphoneos/CashAlfarouk.app build/Payload/
@@ -60,6 +65,7 @@ jobs:
           zip -r -y CashAlfarouk.ipa Payload
 
       - name: Upload IPA artifact
+        if: ${{ inputs.package_ipa }}
         uses: actions/upload-artifact@v4
         with:
           name: CashAlfarouk-parity-pdf-ipa

@@ -9,6 +9,8 @@ enum PDFStatement {
         WalletTextParser.normalize(text.precomposedStringWithCompatibilityMapping)
             .replacingOccurrences(of: "\u{0640}", with: "")
             .replacingOccurrences(of: #"[\u064B-\u065F]"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"[‐‑‒–−]"#, with: "-", options: .regularExpression)
+            .replacingOccurrences(of: #"(?<=[0-9])\s*([-/:])\s*(?=[0-9])"#, with: "$1", options: .regularExpression)
             .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -60,10 +62,7 @@ enum PDFStatement {
                 var cells = [String]()
                 for column in 0..<(grid.x.count - 1) {
                     let left = grid.x[column], right = grid.x[column + 1]
-                    let rect = CGRect(x: box.minX + left * box.width + 1,
-                                      y: box.minY + (1 - bottom) * box.height + 1,
-                                      width: (right - left) * box.width - 2,
-                                      height: (bottom - top) * box.height - 2)
+                    let rect = cellRect(box:box,left:left,right:right,top:top,bottom:bottom)
                     cells.append(normalized(page.selection(for: rect)?.string ?? ""))
                 }
                 // Jaib variants have a separate date/balance divider or a merged cell.
@@ -107,6 +106,25 @@ enum PDFStatement {
                 ["مدين", "دائن", "العملة", "التاريخ", "العملية", "الرصيد", "الرقم المرجعي", "البيان"]] + records
     }
 
+    /// All grid coordinates are top-down fractions; PDF selections use bottom-up
+    /// page points. Keep this conversion identical for alignment and extraction.
+    static func cellRect(box: CGRect, left: CGFloat, right: CGFloat, top: CGFloat, bottom: CGFloat) -> CGRect {
+        CGRect(x:box.minX + left * box.width + 1,
+               y:box.minY + (1 - bottom) * box.height + 1,
+               width:(right-left) * box.width - 2,
+               height:(bottom-top) * box.height - 2)
+    }
+
+    /// Bitmap row order is not a PDF coordinate contract. Determine which vertical
+    /// orientation agrees with the actual date cells before attempting row parsing.
+    /// A failed alignment remains an error; rows are never discarded to make it pass.
+    static func alignedRows(_ ys: [CGFloat], score: ([CGFloat]) -> Int) throws -> [CGFloat] {
+        let reflected = ys.reversed().map { 1 - $0 }
+        let directScore = score(ys), reflectedScore = score(reflected)
+        guard max(directScore,reflectedScore) > 0 else { throw CashError.invalid("لم تتطابق حدود جدول PDF مع خلايا التاريخ؛ لم يُحفظ أي شيء") }
+        return reflectedScore > directScore ? reflected:ys
+    }
+
     /// Grid geometry comes from a raster preview; money comes ONLY from PDF text.
     /// Seven physical cells: memo, reference, operation, date+balance, currency, credit, debit.
     static func lines(_ page: PDFPage) throws -> (x: [CGFloat], y: [CGFloat]) {
@@ -125,7 +143,8 @@ enum PDFStatement {
             return true
         }
         guard made else { throw CashError.invalid("تعذّر فحص جدول PDF") }
-        // CGContext's rows are bottom-up here; expose top-down indices.
+        // Read raster rows consistently, then calibrate their orientation against
+        // PDF text geometry rather than assuming the renderer's scanline direction.
         func dark(_ x: Int, _ y: Int) -> Bool {
             let offset = ((height - 1 - y) * width + x) * 4
             return pixels[offset] < 85 && pixels[offset + 1] < 85 && pixels[offset + 2] < 85
@@ -159,7 +178,21 @@ enum PDFStatement {
         }
         let xs = groups(vertical)
         guard xs.count == 8 || xs.count == 9 else { throw CashError.invalid("تنسيق أعمدة PDF مختلف عن كشف جيب المدعوم (\(xs.count) حدود). لم يُحفظ أي شيء") }
-        return (xs.map { CGFloat($0) / CGFloat(width) }, ys.map { CGFloat($0) / CGFloat(height) })
+        let columns = xs.map { CGFloat($0) / CGFloat(width) }
+        let candidates = ys.map { CGFloat($0) / CGFloat(height) }
+        let aligned = try alignedRows(candidates) { boundaries in
+            var score = 0
+            for (top,bottom) in zip(boundaries,boundaries.dropFirst()) {
+                let rect = cellRect(box:bounds,left:columns[3],right:columns[4],top:top,bottom:bottom)
+                let text = normalized(page.selection(for:rect)?.string ?? "")
+                if matches(#"[0-9]{2}-[0-9]{2}-[0-9]{4}"#,text).count == 1 {
+                    score += 2
+                    if matches(#"[0-9]{2}:[0-9]{2}"#,text).count == 1 { score += 1 }
+                }
+            }
+            return score
+        }
+        return (columns,aligned)
     }
 }
 

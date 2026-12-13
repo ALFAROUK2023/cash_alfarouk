@@ -4,11 +4,26 @@ import SwiftUI
 @testable import CashAlfarouk
 
 final class CoreTests: XCTestCase {
+    func testPDFGridAlignmentRejectsUnreadableTextAndHandlesInvertedRaster() throws {
+        let direct: [CGFloat] = [0.10,0.20,0.30]
+        let expected: [CGFloat] = [0.70,0.80,0.90]
+        let rows = try PDFStatement.alignedRows(direct) { boundaries in boundaries[0] > 0.5 ? 6:0 }
+        for (actual,wanted) in zip(rows,expected) { XCTAssertEqual(actual,wanted,accuracy:0.00001) }
+        XCTAssertThrowsError(try PDFStatement.alignedRows(direct) { _ in 0 })
+        let rect = PDFStatement.cellRect(box:CGRect(x:0,y:0,width:600,height:800),left:0.2,right:0.4,top:0.1,bottom:0.2)
+        XCTAssertEqual(rect.minY,641,accuracy:0.001)
+        XCTAssertEqual(rect.height,78,accuracy:0.001)
+    }
+    func testPDFDateWhitespaceAndHyphenNormalization() {
+        let text = PDFStatement.normalized("01 – 12 – 2026 (10 : 00)")
+        XCTAssertEqual(PDFStatement.matches(#"[0-9]{2}-[0-9]{2}-[0-9]{4}"#,text),["01-12-2026"])
+        XCTAssertEqual(PDFStatement.matches(#"[0-9]{2}:[0-9]{2}"#,text),["10:00"])
+    }
     @MainActor func testClippedMultipageJaibPDFAndRepeatedImport() throws {
         let bytes = fixturePDF()
         let pdf = try XCTUnwrap(PDFDocument(data:bytes))
         XCTAssertEqual(pdf.pageCount,3)
-        let statement = try Statement.read(bytes)
+        let statement = try diagnosedStatement(bytes)
         XCTAssertEqual(statement.rows.count,18)
         XCTAssertEqual(Set(statement.rows.map { $0.string("statementRef") }).count,18)
         XCTAssertEqual(statement.rows.first?.string("amount"),"10")
@@ -18,6 +33,24 @@ final class CoreTests: XCTestCase {
         let second = try Reconcile.preview(first.document,statement:statement)
         XCTAssertEqual(second.added,0); XCTAssertEqual(second.matched,18)
         XCTAssertEqual(second.document.objects("transactions").count,18)
+    }
+    @MainActor private func diagnosedStatement(_ data: Data) throws -> StatementPreview {
+        do { return try Statement.read(data) }
+        catch {
+            let attachment = XCTAttachment(data:data,uniformTypeIdentifier:"com.adobe.pdf")
+            attachment.name = "synthetic-clipped-jaib-fixture"; attachment.lifetime = .keepAlways; add(attachment)
+            if let page = PDFDocument(data:data)?.page(at:0) {
+                print("Synthetic PDF text:",PDFStatement.normalized(page.string ?? ""))
+                if let grid = try? PDFStatement.lines(page) {
+                    print("Synthetic PDF grid:",grid.x,grid.y)
+                    for (top,bottom) in zip(grid.y,grid.y.dropFirst()) {
+                        let rect = PDFStatement.cellRect(box:page.bounds(for:.mediaBox),left:grid.x[3],right:grid.x[4],top:top,bottom:bottom)
+                        print("Synthetic date cell:",PDFStatement.normalized(page.selection(for:rect)?.string ?? ""))
+                    }
+                }
+            }
+            throw error
+        }
     }
     @MainActor func testTextDuplicatesAndCrossSourceReconciliation() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
