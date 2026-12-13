@@ -70,7 +70,9 @@ final class CoreTests: XCTestCase {
         for style in [UIUserInterfaceStyle.dark,.light] {
             for tab in 0..<5 {
                 let host = UIHostingController(rootView:RoyalRootView(initialTab:tab).environmentObject(store).environment(\.layoutDirection,.rightToLeft).environment(\.locale,Locale(identifier:"ar")))
-                let window = UIWindow(frame:CGRect(x:0,y:0,width:390,height:844)); window.overrideUserInterfaceStyle = style; window.rootViewController = host; window.makeKeyAndVisible()
+                let window = UIWindow(frame:CGRect(x:0,y:0,width:390,height:844))
+                if let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene { window.windowScene = scene }
+                window.overrideUserInterfaceStyle = style; window.rootViewController = host; window.makeKeyAndVisible()
                 host.view.frame = window.bounds; host.view.setNeedsLayout(); host.view.layoutIfNeeded()
                 RunLoop.main.run(until:Date().addingTimeInterval(0.3))
                 let renderer = UIGraphicsImageRenderer(size:window.bounds.size)

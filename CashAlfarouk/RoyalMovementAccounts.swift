@@ -2,9 +2,20 @@ import SwiftUI
 
 struct RoyalMovements: View {
     @EnvironmentObject var store: CashStore
-    @State private var query = "", quick = "الكل", category = "الكل", kind = "الكل", person = "", minimum = "", maximum = "", nutrition = 0
-    @State private var dateEnabled = false, filters = false, selecting = false, bulk = false
-    @State private var from = CashDate.calendar.date(byAdding: .month, value: -1, to: Date())!, to = Date()
+    @State private var query = ""
+    @State private var quick = "الكل"
+    @State private var category = "الكل"
+    @State private var kind = "الكل"
+    @State private var person = ""
+    @State private var minimum = ""
+    @State private var maximum = ""
+    @State private var nutrition = 0
+    @State private var dateEnabled = false
+    @State private var filters = false
+    @State private var selecting = false
+    @State private var bulk = false
+    @State private var from = CashDate.calendar.date(byAdding: .month, value: -1, to: Date())!
+    @State private var to = Date()
     @State private var selection = Set<String>()
     @State private var error: String?
     @State private var page = 0
@@ -69,7 +80,8 @@ struct RoyalBulkEditor: View {
     @EnvironmentObject var store: CashStore
     @Environment(\.dismiss) private var dismiss
     let ids: Set<String>
-    @State private var category = "إبقاء التصنيف", nutrition = 0
+    @State private var category = "إبقاء التصنيف"
+    @State private var nutrition = 0
     @State private var error: String?
     var body: some View { Form {
         Text("\(ids.count) عملية محددة؛ المبالغ والتواريخ والأنواع الأصلية تبقى ثابتة")

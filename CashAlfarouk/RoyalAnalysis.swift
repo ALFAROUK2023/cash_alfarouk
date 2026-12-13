@@ -7,8 +7,10 @@ struct RoyalBucket: Identifiable {
 }
 struct RoyalAnalysis: View {
     @EnvironmentObject var store: CashStore
-    @State private var section = "نظرة عامة", period = "هذا الشهر"
-    @State private var from = CashDate.calendar.date(byAdding:.month,value:-1,to:Date())!, to = Date()
+    @State private var section = "نظرة عامة"
+    @State private var period = "هذا الشهر"
+    @State private var from = CashDate.calendar.date(byAdding:.month,value:-1,to:Date())!
+    @State private var to = Date()
     private let sections = ["نظرة عامة","الفئات","الجهات","التغذية","المتكرر"]
     private var interval: DateInterval {
         let cal = CashDate.calendar, today = cal.startOfDay(for:Date()), tomorrow = cal.date(byAdding:.day,value:1,to:today)!
@@ -160,7 +162,8 @@ struct RoyalMonthFocus: View {
 }
 struct RoyalNutrition: View {
     @EnvironmentObject var store: CashStore
-    @State private var offset = 0, limit = "0"
+    @State private var offset = 0
+    @State private var limit = "0"
     @State private var error: String?
     private var month: Date { CashDate.calendar.date(byAdding:.month,value:-offset,to:Date())! }
     private var rows: [Movement] { store.rows.filter { $0.nutrition && CashDate.month($0.date) == CashDate.month(month) } }

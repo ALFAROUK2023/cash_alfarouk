@@ -1,5 +1,9 @@
 name: Build iOS App
 
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches: [ main, master, codex/ios-parity-pdf ]
