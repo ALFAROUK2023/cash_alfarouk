@@ -10,9 +10,21 @@ struct ShareSheet: UIViewControllerRepresentable {
 struct TransferView: View {
     @EnvironmentObject var store: CashStore
     var initialURL: URL? = nil
-    @State private var picking = false, backupMode = false, password = "", confirmPassword = "", encrypted = true
-    @State private var lockedEnvelope: Object?, preview: Object?, statement: StatementPreview?, reconciliation: Reconciliation?, baseRevision = UUID(), replace = false
-    @State private var error: String?, notice: String?, share: ShareItem?, working = false
+    @State private var picking = false
+    @State private var backupMode = false
+    @State private var password = ""
+    @State private var confirmPassword = ""
+    @State private var encrypted = true
+    @State private var lockedEnvelope: Object?
+    @State private var preview: Object?
+    @State private var statement: StatementPreview?
+    @State private var reconciliation: Reconciliation?
+    @State private var baseRevision = UUID()
+    @State private var replace = false
+    @State private var error: String?
+    @State private var notice: String?
+    @State private var share: ShareItem?
+    @State private var working = false
     var body: some View { Form {
         Section("استيراد السجل") {
             Button("استيراد كشف جيب · XLS / XLSX") { backupMode = false; picking = true }
@@ -90,7 +102,10 @@ enum ExportFile {
 }
 struct ReportView: View {
     @EnvironmentObject var store: CashStore
-    @State private var month = CashDate.month(Date()), format = "HTML", error: String?, share: ShareItem?
+    @State private var month = CashDate.month(Date())
+    @State private var format = "HTML"
+    @State private var error: String?
+    @State private var share: ShareItem?
     var body: some View { Form {
         CurrencyPicker(); TextField("yyyy-MM",text:$month).environment(\.layoutDirection,.leftToRight)
         Picker("الصيغة",selection:$format) { Text("HTML · للعرض والطباعة").tag("HTML"); Text("Excel · XLSX").tag("Excel"); Text("CSV").tag("CSV") }

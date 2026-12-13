@@ -3,7 +3,9 @@ import UserNotifications
 
 struct BudgetView: View {
     @EnvironmentObject var store: CashStore
-    @State private var monthly = "0", limits: [String:String] = [:], message: String?
+    @State private var monthly = "0"
+    @State private var limits: [String:String] = [:]
+    @State private var message: String?
     var body: some View { Form {
         Section { CurrencyPicker() }
         Section("ميزانية الشهر") { TextField("السقف",text:$monthly).keyboardType(.decimalPad) }
@@ -14,7 +16,11 @@ struct BudgetView: View {
 }
 struct PlanningView: View {
     @EnvironmentObject var store: CashStore
-    @State private var section = "debts", showingForm = false, selected: Object?, error: String?, deleting: Object?
+    @State private var section = "debts"
+    @State private var showingForm = false
+    @State private var selected: Object?
+    @State private var error: String?
+    @State private var deleting: Object?
     var items: [Object] { store.planning.objects(section).filter { $0.string("currency","YER") == store.currency } }
     var body: some View { List {
         CurrencyPicker(); Picker("النوع",selection:$section) { Text("الديون").tag("debts"); Text("الأهداف").tag("goals") }.pickerStyle(.segmented)
@@ -36,7 +42,12 @@ struct PlanningForm: View {
     @EnvironmentObject var store: CashStore
     @Environment(\.dismiss) private var dismiss
     let field: String, item: Object?
-    @State private var name = "", amount = "", note = "", direction = "receivable", withdraw = false, error: String?
+    @State private var name = ""
+    @State private var amount = ""
+    @State private var note = ""
+    @State private var direction = "receivable"
+    @State private var withdraw = false
+    @State private var error: String?
     var body: some View { Form {
         if item == nil { TextField(field == "debts" ? "الشخص":"اسم الهدف",text:$name); if field == "debts" { Picker("الاتجاه",selection:$direction) { Text("لي عنده").tag("receivable"); Text("عليّ له").tag("payable") }; TextField("ملاحظة",text:$note) } }
         TextField(item == nil ? "المبلغ":"المبلغ الإضافي",text:$amount).keyboardType(.decimalPad)
@@ -62,7 +73,8 @@ struct PlanningForm: View {
 struct RulesView: View {
     @EnvironmentObject var store: CashStore
     @State private var error: String?
-    @State private var editing: Object?, showingEditor = false
+    @State private var editing: Object?
+    @State private var showingEditor = false
     var body: some View { List {
         Text("الأولوية للتصنيف اليدوي، ثم ذاكرة المتاجر، ثم الكلمات العامة.").font(.caption)
         ForEach(store.rules,id:\.stringID) { rule in VStack(alignment:.leading) {
@@ -79,7 +91,10 @@ struct RuleEditor: View {
     @EnvironmentObject var store: CashStore
     @Environment(\.dismiss) private var dismiss
     let original: Object?
-    @State private var keyword = "", category = "أخرى", transferExpense = false, error: String?
+    @State private var keyword = ""
+    @State private var category = "أخرى"
+    @State private var transferExpense = false
+    @State private var error: String?
     var body: some View { Form {
         TextField("كلمة أو اسم متجر محدد",text:$keyword).disabled(original?.string("matchType") == "merchant")
         Picker("التصنيف",selection:$category) { ForEach(Categories.all,id:\.self) { Text($0) } }
@@ -110,7 +125,9 @@ struct PendingView: View {
     @EnvironmentObject var store: CashStore
     @Environment(\.dismiss) private var dismiss
     let row: Object
-    @State private var selected = "", error: String?, confirm = false
+    @State private var selected = ""
+    @State private var error: String?
+    @State private var confirm = false
     var candidates: [Movement] {
         let ids = row["iosCandidates"] as? [String] ?? []
         return store.allRows.filter { ids.contains($0.id) || $0.raw.string("statementRef").isEmpty && Reconcile.signature($0,Movement(raw:row)) }
@@ -127,7 +144,9 @@ struct PendingView: View {
 }
 struct SettingsView: View {
     @EnvironmentObject var store: CashStore
-    @State private var message: String?, disableLock = false, confirmUndo = false
+    @State private var message: String?
+    @State private var disableLock = false
+    @State private var confirmUndo = false
     var body: some View { Form {
         Section("المظهر والخصوصية") {
             Picker("المظهر",selection:$store.appearance) { Text("داكن").tag("dark"); Text("فاتح").tag("light"); Text("النظام").tag("system") }

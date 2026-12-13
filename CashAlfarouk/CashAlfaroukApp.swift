@@ -122,8 +122,16 @@ struct MovementRow: View {
 }
 struct MovementsView: View {
     @EnvironmentObject var store: CashStore
-    @State private var query = "", category = "الكل", kind = "الكل", nutrition = false, dates = false, showBulk = false
-    @State private var from = CashDate.calendar.date(byAdding:.month,value:-1,to:Date())!, to = Date(), minimum = "", maximum = ""
+    @State private var query = ""
+    @State private var category = "الكل"
+    @State private var kind = "الكل"
+    @State private var nutrition = false
+    @State private var dates = false
+    @State private var showBulk = false
+    @State private var from = CashDate.calendar.date(byAdding:.month,value:-1,to:Date())!
+    @State private var to = Date()
+    @State private var minimum = ""
+    @State private var maximum = ""
     @State private var selection = Set<String>()
     var visible: [Movement] { store.rows.filter { row in
         (query.isEmpty || Categories.normalize(row.merchant+" "+row.raw.string("description")).contains(Categories.normalize(query))) && (category == "الكل" || row.category == category) && (kind == "الكل" || row.kind == kind) && (!nutrition || row.nutrition) && (!dates || row.date >= CashDate.calendar.startOfDay(for:from) && row.date < CashDate.calendar.date(byAdding:.day,value:1,to:CashDate.calendar.startOfDay(for:to))!) && (minimum.isEmpty || row.amount >= Money.value(minimum)) && (maximum.isEmpty || row.amount <= Money.value(maximum))
@@ -154,7 +162,10 @@ struct MovementEditor: View {
     @EnvironmentObject var store: CashStore
     @Environment(\.dismiss) private var dismiss
     let row: Movement
-    @State private var category = "أخرى", account = "wallet", nutrition = false, error: String?
+    @State private var category = "أخرى"
+    @State private var account = "wallet"
+    @State private var nutrition = false
+    @State private var error: String?
     var body: some View { Form {
         Section("حقائق العملية · للقراءة") { LabeledContent("المبلغ",value:Money.display(row.amount,row.currency)); LabeledContent("نوع جيب",value:row.label); LabeledContent("التاريخ",value:CashDate.label(row.date)); Text(row.raw.string("description")); if !row.raw.string("statementRef").isEmpty { LabeledContent("مرجع الكشف",value:row.raw.string("statementRef")) } }
         Section("تنظيم العملية") {
@@ -172,7 +183,9 @@ struct BulkEditor: View {
     @EnvironmentObject var store: CashStore
     @Environment(\.dismiss) var dismiss
     let ids: Set<String>
-    @State private var category = "أخرى", nutrition = false, error: String?
+    @State private var category = "أخرى"
+    @State private var nutrition = false
+    @State private var error: String?
     var body: some View { Form { Text("تنظيم \(ids.count) عملية"); Picker("التصنيف",selection:$category) { ForEach(Categories.all,id:\.self) { Text($0) } }; Toggle("التغذية",isOn:$nutrition); if let error { Text(error).foregroundStyle(.red) }; Button("حفظ") { do { try store.organize(ids,category:category,account:nil,nutrition:nutrition); dismiss() } catch { self.error = error.localizedDescription } } }.navigationTitle("تنظيم جماعي").toolbar { Button("إغلاق") { dismiss() } } }
 }
 struct AccountsView: View {

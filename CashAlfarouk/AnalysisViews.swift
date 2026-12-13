@@ -3,8 +3,10 @@ import Charts
 
 struct AnalysisView: View {
     @EnvironmentObject var store: CashStore
-    @State private var mode = "نظرة عامة", period = "الشهر الحالي"
-    @State private var start = CashDate.calendar.date(byAdding:.month,value:-1,to:Date())!, end = Date()
+    @State private var mode = "نظرة عامة"
+    @State private var period = "الشهر الحالي"
+    @State private var start = CashDate.calendar.date(byAdding:.month,value:-1,to:Date())!
+    @State private var end = Date()
     private let modes = ["نظرة عامة","الفئات","الجهات","التغذية","المتكرر"]
     var interval: DateInterval {
         let calendar = CashDate.calendar, now = Date(), today = calendar.startOfDay(for:now), tomorrow = calendar.date(byAdding:.day,value:1,to:today)!
@@ -176,7 +178,8 @@ struct RecurringView: View {
 struct NutritionView: View {
     @EnvironmentObject var store: CashStore
     let rows: [Movement]
-    @State private var limit = "0", error: String?
+    @State private var limit = "0"
+    @State private var error: String?
     var body: some View { CashCard {
         Text("التغذية").font(.title2.bold())
         MoneyText(value:store.total(rows.filter(\.nutrition))).font(.largeTitle.bold())
