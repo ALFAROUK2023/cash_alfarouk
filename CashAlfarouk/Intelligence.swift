@@ -334,21 +334,27 @@ struct WeeklyComparison {
 
         let cur = allRows.filter { $0.date >= start && $0.date < end }
         let prev = allRows.filter { $0.date >= prevStart && $0.date < start }
-        let curTotal = cur.reduce(Decimal(0)) { $0 + $1.expense }
-        let prevTotal = prev.reduce(Decimal(0)) { $0 + $1.expense }
+        let curTotal = sumExpense(cur)
+        let prevTotal = sumExpense(prev)
         let delta = curTotal - prevTotal
         let pct: Double? = prevTotal > 0 ? NSDecimalNumber(decimal: (delta / prevTotal) * 100).doubleValue : nil
 
-        let catTotals = Categories.all.map { cat in (cat, cur.filter { $0.category == cat }.reduce(Decimal(0)) { $0 + $1.expense }) }.filter { $0.1 > 0 }.sorted { $0.1 > $1.1 }
-        let catIncreases = Categories.all.map { cat in
-            let c = cur.filter { $0.category == cat }.reduce(Decimal(0)) { $0 + $1.expense }
-            let p = prev.filter { $0.category == cat }.reduce(Decimal(0)) { $0 + $1.expense }
-            return (cat, c - p)
-        }.filter { $0.1 > 0 }.sorted { $0.1 > $1.1 }
+        let catTotals: [(String, Decimal)] = Categories.all.compactMap { cat in
+            let total = sumExpense(cur.filter { $0.category == cat })
+            return total > 0 ? (cat, total) : nil
+        }.sorted { $0.1 > $1.1 }
 
-        let merchants = Dictionary(grouping: cur.filter { $0.expense > 0 }) { $0.merchant.isEmpty ? "جهة غير معروفة" : $0.merchant }
-            .map { ($0.key, $0.value.reduce(Decimal(0)) { $0 + $1.expense }) }
-            .sorted { $0.1 > $1.1 }
+        let catIncreases: [(String, Decimal)] = Categories.all.compactMap { cat in
+            let c = sumExpense(cur.filter { $0.category == cat })
+            let p = sumExpense(prev.filter { $0.category == cat })
+            let diff = c - p
+            return diff > 0 ? (cat, diff) : nil
+        }.sorted { $0.1 > $1.1 }
+
+        let groupedMerchants = Dictionary(grouping: cur.filter { $0.expense > 0 }) { $0.merchant.isEmpty ? "جهة غير معروفة" : $0.merchant }
+        let merchants: [(String, Decimal)] = groupedMerchants.map { ($0.key, sumExpense($0.value)) }.sorted { $0.1 > $1.1 }
+        let incomingTotal: Decimal = cur.filter { $0.incoming }.reduce(Decimal(0)) { $0 + $1.amount }
+        let uncategorizedCount = cur.filter { $0.expense > 0 && $0.category == "أخرى" }.count
 
         return WeeklyComparison(
             rows: cur,
@@ -357,11 +363,15 @@ struct WeeklyComparison {
             delta: delta,
             percentChange: pct,
             dailyAverage: curTotal / 7,
-            incomingTotal: cur.filter { $0.incoming }.reduce(Decimal(0)) { $0 + $1.amount },
-            uncategorizedCount: cur.filter { $0.expense > 0 && $0.category == "أخرى" }.count,
+            incomingTotal: incomingTotal,
+            uncategorizedCount: uncategorizedCount,
             topCategory: catTotals.first,
             largestIncrease: catIncreases.first,
             topMerchant: merchants.first
         )
+    }
+
+    private static func sumExpense(_ list: [Movement]) -> Decimal {
+        list.reduce(Decimal(0)) { $0 + $1.expense }
     }
 }
