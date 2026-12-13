@@ -161,6 +161,13 @@ struct MovementEditor: View {
     @State private var nutrition = false
     @State private var error: String?
     @State private var purchase = false
+    init(row: Movement) {
+        self.row = row
+        _category = State(initialValue:row.category)
+        _account = State(initialValue:row.from.isEmpty ? row.to:row.from)
+        _nutrition = State(initialValue:row.nutrition)
+        _purchase = State(initialValue:row.raw.flag("transferExpense"))
+    }
     var body: some View { Form {
         Section("حقائق العملية · للقراءة") { LabeledContent("المبلغ",value:Money.display(row.amount,row.currency)); LabeledContent("نوع جيب",value:row.label); LabeledContent("التاريخ",value:CashDate.label(row.date)); Text(row.raw.string("description")); if !row.raw.string("statementRef").isEmpty { LabeledContent("مرجع الكشف",value:row.raw.string("statementRef")) } }
         Section("تنظيم العملية") {
@@ -172,7 +179,7 @@ struct MovementEditor: View {
         }
         if let error { Text(error).foregroundStyle(.red) }
         Button("حفظ التنظيم") { do { try store.organize([row.id],category:category,account:account,nutrition:nutrition,transferExpense:row.kind == "transfer" ? purchase:nil); dismiss() } catch { self.error = error.localizedDescription } }
-    }.navigationTitle("تفاصيل الحركة").toolbar(.visible,for:.navigationBar).onAppear { category = row.category; account = row.from.isEmpty ? row.to:row.from; nutrition = row.nutrition; purchase = row.raw.flag("transferExpense") }.onChange(of:category) { _,value in if row.kind == "transfer" && !["أخرى","المحفظة إلى الكاش"].contains(value) { purchase = true } } }
+    }.navigationTitle("تفاصيل الحركة").toolbar(.visible,for:.navigationBar).onChange(of:category) { _,value in if row.kind == "transfer" && !["أخرى","المحفظة إلى الكاش"].contains(value) { purchase = true } } }
 }
 extension Dictionary where Key == String, Value == Any { var stringID: String { string("id") } }
 struct BulkEditor: View {

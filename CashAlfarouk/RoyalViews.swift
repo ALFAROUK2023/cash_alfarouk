@@ -149,14 +149,14 @@ struct RoyalHome: View {
             RoyalChanges(rows: month, previous: RoyalPeriods.previousMonthRows(store.rows))
             RoyalCard {
                 Text("أدوات تفهم سجلك").font(Royal.font(17, bold: true))
-                NavigationLink("اسأل سجلك", systemImage: "magnifyingglass") { SmartSearchView() }
-                NavigationLink("المتاجر والأشخاص", systemImage: "person.2") { EntitiesView() }
-                NavigationLink("ميزانيات الفئات", systemImage: "chart.pie") { BudgetView() }
-                NavigationLink("الديون وأهداف الادخار", systemImage: "target") { PlanningView() }
-                NavigationLink("اكتمال السجل والكشوف", systemImage: "checkmark.shield") { IntegrityView() }
+                NavigationLink { SmartSearchView() } label: { Label("اسأل سجلك", systemImage: "magnifyingglass") }
+                NavigationLink { EntitiesView() } label: { Label("المتاجر والأشخاص", systemImage: "person.2") }
+                NavigationLink { BudgetView() } label: { Label("ميزانيات الفئات", systemImage: "chart.pie") }
+                NavigationLink { PlanningView() } label: { Label("الديون وأهداف الادخار", systemImage: "target") }
+                NavigationLink { IntegrityView() } label: { Label("اكتمال السجل والكشوف", systemImage: "checkmark.shield") }
             }
             if !unknown.isEmpty { NavigationLink { RoyalDetailList(title: "تحتاج تصنيفك", rows: unknown) } label: { RoyalCard { Label("\(unknown.count) عمليات تحتاج تصنيفك", systemImage: "clock").foregroundStyle(Royal.gold) } }.buttonStyle(.plain) }
-            RoyalCard { Text("سجلك يبدأ من هنا").font(Royal.font(17, bold: true)); Text("استورد كشف جيب PDF أو الصق رسالة عملية. بياناتك تُقرأ محليًا وتظهر المعاينة قبل الحفظ.").font(Royal.font(12)).foregroundStyle(Royal.muted); NavigationLink("استيراد كشف أو رسالة", systemImage: "square.and.arrow.down") { TransferView() } }
+            RoyalCard { Text("سجلك يبدأ من هنا").font(Royal.font(17, bold: true)); Text("استورد كشف جيب PDF أو الصق رسالة عملية. بياناتك تُقرأ محليًا وتظهر المعاينة قبل الحفظ.").font(Royal.font(12)).foregroundStyle(Royal.muted); NavigationLink { TransferView() } label: { Label("استيراد كشف أو رسالة", systemImage: "square.and.arrow.down") } }
             RoyalHeading(title: "حساباتك ومطابقة الرصيد")
             NavigationLink { RoyalAccounts() } label: { RoyalCard { HStack { Text("جيب · الكاش · الحصالات"); Spacer(); Image(systemName: "chevron.left") } } }.buttonStyle(.plain)
             RoyalHeading(title: "خطة هذا الشهر")
