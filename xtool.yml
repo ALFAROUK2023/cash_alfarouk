@@ -1,0 +1,4 @@
+version: 1
+bundleID: com.alfarouk.cash.ios
+infoPath: CashAlfarouk/Info.plist
+iconPath: CashAlfarouk/Assets.xcassets/AppIcon.appiconset/AppIcon.png

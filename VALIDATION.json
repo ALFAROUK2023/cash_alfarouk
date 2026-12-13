@@ -1,0 +1,10 @@
+{
+  "swiftFiles": 14,
+  "swiftGrammar": "passed",
+  "errors": [],
+  "projectReferences": "passed",
+  "plistSchemeAssets": "passed",
+  "xcodeBuild": "NOT RUN: macOS and Apple SDK unavailable on Windows",
+  "nativeTests": "NOT RUN: require iOS Simulator",
+  "androidSource": "untouched by port tooling"
+}

@@ -1,0 +1,9 @@
+DerivedData/
+DerivedDataBuild/
+build/
+.build/
+*.xcuserstate
+xcuserdata/
+.DS_Store
+.tools/
+__pycache__/
